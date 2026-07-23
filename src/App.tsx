@@ -42,6 +42,7 @@ const App = () => {
         <CalculationHistoryTable refreshTrigger={historyRefreshKey} />
       </div>
     </div>
+
   );
 };
 
