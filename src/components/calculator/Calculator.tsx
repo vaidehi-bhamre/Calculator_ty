@@ -40,29 +40,13 @@ const Calculator = ({
         sm:p-6
       "
     >
-      <header
-        className="
-          mb-5 flex items-center
-          justify-between gap-4
-        "
-      >
+      <header className="mb-5 flex items-center justify-between gap-4">
         <div>
-          <p
-            className="
-              mb-1 text-xs font-semibold
-              uppercase tracking-widest
-              text-slate-400
-            "
-          >
+          <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-slate-400">
             Smart Calculator
           </p>
 
-          <h1
-            className="
-              text-2xl font-bold
-              text-slate-50
-            "
-          >
+          <h1 className="text-2xl font-bold text-slate-50">
             Calculator
           </h1>
         </div>

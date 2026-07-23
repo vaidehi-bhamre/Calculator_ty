@@ -5,8 +5,35 @@ import type {
   CalculatorOperator,
 } from "../types/calculator";
 
-const VALID_OPERATORS: CalculatorOperator[] = ["+", "−", "×", "÷"];
+const VALID_OPERATORS: CalculatorOperator[] = [
+  "+",
+  "−",
+  "×",
+  "÷",
+];
 
+interface UseCalculatorOptions {
+  onCalculationSaved?: () => void;
+}
+
+/**
+ * Converts calculator symbols into backend-safe symbols.
+ *
+ * Example:
+ * 10 × 5 becomes 10 * 5
+ */
+const normalizeExpressionForBackend = (
+  expression: string
+): string => {
+  return expression
+    .replaceAll("−", "-")
+    .replaceAll("×", "*")
+    .replaceAll("÷", "/");
+};
+
+/**
+ * Performs the calculation.
+ */
 const calculateResult = (
   firstValue: string,
   secondValue: string,
@@ -15,7 +42,10 @@ const calculateResult = (
   const firstNumber = Number(firstValue);
   const secondNumber = Number(secondValue);
 
-  if (Number.isNaN(firstNumber) || Number.isNaN(secondNumber)) {
+  if (
+    Number.isNaN(firstNumber) ||
+    Number.isNaN(secondNumber)
+  ) {
     throw new Error("Invalid number");
   }
 
@@ -38,6 +68,7 @@ const calculateResult = (
 
     default: {
       const unsupportedOperator: never = operator;
+
       throw new Error(
         `Unsupported operator: ${unsupportedOperator}`
       );
@@ -45,15 +76,75 @@ const calculateResult = (
   }
 };
 
+/**
+ * Removes unnecessary decimal places.
+ *
+ * Example:
+ * 10.5000000000 becomes 10.5
+ */
 const formatResult = (value: number): string => {
   if (!Number.isFinite(value)) {
     throw new Error("Invalid result");
   }
 
-  return Number.parseFloat(value.toFixed(10)).toString();
+  return Number.parseFloat(
+    value.toFixed(10)
+  ).toString();
 };
 
-export const useCalculator = (): CalculatorHookReturn => {
+/**
+ * Saves a completed calculation to the backend.
+ *
+ * Returns true when saving succeeds.
+ * Returns false when saving fails.
+ */
+const saveCalculationHistory = async (
+  operation: string,
+  result: number
+): Promise<boolean> => {
+  try {
+    const API_URL = import.meta.env.VITE_API_URL;
+
+    if (!API_URL) {
+      throw new Error(
+        "VITE_API_URL is missing from the .env file"
+      );
+    }
+
+    const response = await fetch(
+      `${API_URL}/calculations`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          operation,
+          result,
+        }),
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(
+        `Failed to save calculation: ${response.status}`
+      );
+    }
+
+    return true;
+  } catch (saveError: unknown) {
+    console.error(
+      "Unable to save calculation history:",
+      saveError
+    );
+
+    return false;
+  }
+};
+
+export const useCalculator = ({
+  onCalculationSaved,
+}: UseCalculatorOptions = {}): CalculatorHookReturn => {
   const [displayValue, setDisplayValue] =
     useState<string>("0");
 
@@ -73,6 +164,9 @@ export const useCalculator = (): CalculatorHookReturn => {
 
   const [error, setError] = useState<string>("");
 
+  /**
+   * Resets the complete calculator state.
+   */
   const resetCalculator = (): void => {
     setDisplayValue("0");
     setFirstOperand(null);
@@ -82,6 +176,9 @@ export const useCalculator = (): CalculatorHookReturn => {
     setError("");
   };
 
+  /**
+   * Handles calculation errors.
+   */
   const handleCalculationError = (
     calculationError: unknown
   ): void => {
@@ -98,7 +195,12 @@ export const useCalculator = (): CalculatorHookReturn => {
     setError(errorMessage);
   };
 
-  const handleNumberClick = (number: string): void => {
+  /**
+   * Handles number button clicks.
+   */
+  const handleNumberClick = (
+    number: string
+  ): void => {
     if (!/^\d$/.test(number)) {
       return;
     }
@@ -122,6 +224,9 @@ export const useCalculator = (): CalculatorHookReturn => {
     );
   };
 
+  /**
+   * Handles decimal button clicks.
+   */
   const handleDecimalClick = (): void => {
     if (error) {
       resetCalculator();
@@ -142,6 +247,9 @@ export const useCalculator = (): CalculatorHookReturn => {
     }
   };
 
+  /**
+   * Handles operator button clicks.
+   */
   const handleOperatorClick = (
     operator: CalculatorOperator
   ): void => {
@@ -160,8 +268,10 @@ export const useCalculator = (): CalculatorHookReturn => {
     }
 
     /*
-     * Allows replacing an operator.
-     * Example: 10 + × becomes 10 ×
+     * Replaces an already selected operator.
+     *
+     * Example:
+     * 10 + × becomes 10 ×
      */
     if (
       selectedOperator !== null &&
@@ -174,8 +284,10 @@ export const useCalculator = (): CalculatorHookReturn => {
     }
 
     /*
-     * Allows continuous calculations.
-     * Example: 10 + 5 + 2
+     * Handles continuous calculations.
+     *
+     * Example:
+     * 10 + 5 + 2
      */
     if (
       firstOperand !== null &&
@@ -189,7 +301,8 @@ export const useCalculator = (): CalculatorHookReturn => {
           selectedOperator
         );
 
-        const formattedResult = formatResult(result);
+        const formattedResult =
+          formatResult(result);
 
         setDisplayValue(formattedResult);
         setFirstOperand(formattedResult);
@@ -211,6 +324,9 @@ export const useCalculator = (): CalculatorHookReturn => {
     setExpression(`${displayValue} ${operator}`);
   };
 
+  /**
+   * Handles the equals button.
+   */
   const handleCalculate = (): void => {
     if (
       firstOperand === null ||
@@ -230,10 +346,16 @@ export const useCalculator = (): CalculatorHookReturn => {
         selectedOperator
       );
 
-      const formattedResult = formatResult(result);
+      const formattedResult =
+        formatResult(result);
 
       const completedExpression =
         `${firstOperand} ${selectedOperator} ${secondOperand}`;
+
+      const operationForBackend =
+        normalizeExpressionForBackend(
+          completedExpression
+        );
 
       setDisplayValue(formattedResult);
       setExpression(`${completedExpression} =`);
@@ -241,11 +363,23 @@ export const useCalculator = (): CalculatorHookReturn => {
       setSelectedOperator(null);
       setWaitingForSecondOperand(true);
       setError("");
+
+      void saveCalculationHistory(
+        operationForBackend,
+        result
+      ).then((savedSuccessfully) => {
+        if (savedSuccessfully) {
+          onCalculationSaved?.();
+        }
+      });
     } catch (calculationError: unknown) {
       handleCalculationError(calculationError);
     }
   };
 
+  /**
+   * Handles percentage calculations.
+   */
   const handlePercentageClick = (): void => {
     if (error) {
       return;
@@ -259,6 +393,7 @@ export const useCalculator = (): CalculatorHookReturn => {
 
     try {
       const percentageValue = currentValue / 100;
+
       const formattedPercentage =
         formatResult(percentageValue);
 
@@ -279,6 +414,9 @@ export const useCalculator = (): CalculatorHookReturn => {
     }
   };
 
+  /**
+   * Deletes the last entered digit.
+   */
   const handleDelete = (): void => {
     if (error) {
       resetCalculator();
@@ -302,6 +440,9 @@ export const useCalculator = (): CalculatorHookReturn => {
     });
   };
 
+  /**
+   * Clears the calculator.
+   */
   const handleClear = (): void => {
     resetCalculator();
   };
