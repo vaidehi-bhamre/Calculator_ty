@@ -1,4 +1,5 @@
 import Calculator from "../components/calculator/Calculator";
+import HistoryTable from "../components/history/HistoryTable"
 
 
 import type {
@@ -56,6 +57,8 @@ const CalculatorPage = ({
           onClear={onClear}
         />
       </section>
+
+      <HistoryTable/>
     </main>
   );
 };

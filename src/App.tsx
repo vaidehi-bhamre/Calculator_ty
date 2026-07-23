@@ -30,6 +30,7 @@ const App = () => {
         onClear={handleClear}
       />
     </div>
+
   );
 };
 
