@@ -7,6 +7,12 @@ import type {
 
 const VALID_OPERATORS: CalculatorOperator[] = ["+", "−", "×", "÷"];
 
+const API_BASE_URL = "http://localhost:5000/api/calculations";
+
+interface SaveCalculationResponse {
+  message: string;
+}
+
 const calculateResult = (
   firstValue: string,
   secondValue: string,
@@ -38,9 +44,7 @@ const calculateResult = (
 
     default: {
       const unsupportedOperator: never = operator;
-      throw new Error(
-        `Unsupported operator: ${unsupportedOperator}`
-      );
+      throw new Error(`Unsupported operator: ${unsupportedOperator}`);
     }
   }
 };
@@ -53,23 +57,49 @@ const formatResult = (value: number): string => {
   return Number.parseFloat(value.toFixed(10)).toString();
 };
 
-export const useCalculator = (): CalculatorHookReturn => {
-  const [displayValue, setDisplayValue] =
-    useState<string>("0");
+const normalizeExpressionForBackend = (expression: string): string => {
+  return expression
+    .replace(/−/g, "-")
+    .replace(/×/g, "*")
+    .replace(/÷/g, "/");
+};
 
-  const [firstOperand, setFirstOperand] =
-    useState<string | null>(null);
+const saveCalculationHistory = async (
+  operation: string,
+  result: number
+): Promise<void> => {
+  const response = await fetch(API_BASE_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      operation,
+      result,
+    }),
+  });
+
+  const data: SaveCalculationResponse = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.message || "Failed to save calculation");
+  }
+};
+
+export const useCalculator = (
+  onCalculationSaved?: () => void
+): CalculatorHookReturn => {
+  const [displayValue, setDisplayValue] = useState<string>("0");
+
+  const [firstOperand, setFirstOperand] = useState<string | null>(null);
 
   const [selectedOperator, setSelectedOperator] =
     useState<CalculatorOperator | null>(null);
 
-  const [
-    waitingForSecondOperand,
-    setWaitingForSecondOperand,
-  ] = useState<boolean>(false);
+  const [waitingForSecondOperand, setWaitingForSecondOperand] =
+    useState<boolean>(false);
 
-  const [expression, setExpression] =
-    useState<string>("");
+  const [expression, setExpression] = useState<string>("");
 
   const [error, setError] = useState<string>("");
 
@@ -82,9 +112,7 @@ export const useCalculator = (): CalculatorHookReturn => {
     setError("");
   };
 
-  const handleCalculationError = (
-    calculationError: unknown
-  ): void => {
+  const handleCalculationError = (calculationError: unknown): void => {
     const errorMessage =
       calculationError instanceof Error
         ? calculationError.message
@@ -116,9 +144,7 @@ export const useCalculator = (): CalculatorHookReturn => {
     }
 
     setDisplayValue((previousValue) =>
-      previousValue === "0"
-        ? number
-        : `${previousValue}${number}`
+      previousValue === "0" ? number : `${previousValue}${number}`
     );
   };
 
@@ -136,15 +162,11 @@ export const useCalculator = (): CalculatorHookReturn => {
     }
 
     if (!displayValue.includes(".")) {
-      setDisplayValue(
-        (previousValue) => `${previousValue}.`
-      );
+      setDisplayValue((previousValue) => `${previousValue}.`);
     }
   };
 
-  const handleOperatorClick = (
-    operator: CalculatorOperator
-  ): void => {
+  const handleOperatorClick = (operator: CalculatorOperator): void => {
     if (!VALID_OPERATORS.includes(operator)) {
       return;
     }
@@ -195,9 +217,7 @@ export const useCalculator = (): CalculatorHookReturn => {
         setFirstOperand(formattedResult);
         setSelectedOperator(operator);
         setWaitingForSecondOperand(true);
-        setExpression(
-          `${formattedResult} ${operator}`
-        );
+        setExpression(`${formattedResult} ${operator}`);
       } catch (calculationError: unknown) {
         handleCalculationError(calculationError);
       }
@@ -232,8 +252,7 @@ export const useCalculator = (): CalculatorHookReturn => {
 
       const formattedResult = formatResult(result);
 
-      const completedExpression =
-        `${firstOperand} ${selectedOperator} ${secondOperand}`;
+      const completedExpression = `${firstOperand} ${selectedOperator} ${secondOperand}`;
 
       setDisplayValue(formattedResult);
       setExpression(`${completedExpression} =`);
@@ -241,6 +260,20 @@ export const useCalculator = (): CalculatorHookReturn => {
       setSelectedOperator(null);
       setWaitingForSecondOperand(true);
       setError("");
+
+      const operationForBackend =
+        normalizeExpressionForBackend(completedExpression);
+
+      void saveCalculationHistory(
+        operationForBackend,
+        Number(formattedResult)
+      )
+        .then(() => {
+          onCalculationSaved?.();
+        })
+        .catch((saveError: unknown) => {
+          console.error("Error saving calculation history:", saveError);
+        });
     } catch (calculationError: unknown) {
       handleCalculationError(calculationError);
     }
@@ -259,15 +292,11 @@ export const useCalculator = (): CalculatorHookReturn => {
 
     try {
       const percentageValue = currentValue / 100;
-      const formattedPercentage =
-        formatResult(percentageValue);
+      const formattedPercentage = formatResult(percentageValue);
 
       setDisplayValue(formattedPercentage);
 
-      if (
-        selectedOperator !== null &&
-        firstOperand !== null
-      ) {
+      if (selectedOperator !== null && firstOperand !== null) {
         setExpression(
           `${firstOperand} ${selectedOperator} ${formattedPercentage}`
         );
@@ -292,8 +321,7 @@ export const useCalculator = (): CalculatorHookReturn => {
     setDisplayValue((previousValue) => {
       if (
         previousValue.length <= 1 ||
-        (previousValue.startsWith("-") &&
-          previousValue.length === 2)
+        (previousValue.startsWith("-") && previousValue.length === 2)
       ) {
         return "0";
       }
